@@ -2,9 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  InputAccessoryView,
+  Keyboard,
   Pressable,
+  Platform,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import type { ViewInstance } from 'react-native';
@@ -20,6 +24,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../context/ThemeContext';
 import * as Haptics from 'expo-haptics';
+
+const SEARCH_INPUT_ACCESSORY_ID = 'currency-rate-search-accessory';
 
 interface CurrencyRateListProps {
   baseCurrency: string;
@@ -38,8 +44,10 @@ export function CurrencyRateList({
   ratesLoading,
   onRetryRates,
 }: CurrencyRateListProps) {
-  const { colors } = useTheme();
+  const { colors, isDarkMode } = useTheme();
   const router = useRouter();
+  const [search, setSearch] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [pickerAnchor, setPickerAnchor] = useState<PickerAnchor | null>(null);
   const baseButtonRef = useRef<ViewInstance>(null);
@@ -53,6 +61,18 @@ export function CurrencyRateList({
         []).filter(({ code }) => code !== baseCurrency),
     [baseCurrency, sections],
   );
+  const filteredCurrencies = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    if (!query) {
+      return currencies;
+    }
+
+    return currencies.filter(
+      ({ code, country }) =>
+        code.toLocaleLowerCase().includes(query) ||
+        country.toLocaleLowerCase().includes(query),
+    );
+  }, [currencies, search]);
   const quoteCodes = useMemo(
     () => currencies.map(({ code }) => code),
     [currencies],
@@ -148,6 +168,47 @@ export function CurrencyRateList({
                   rates.fetchedAt,
                 )}`}
           </Text>
+          <View style={styles.searchRow}>
+            <View
+              style={[
+                styles.searchInputContainer,
+                {
+                  backgroundColor: colors.cardBg,
+                  borderColor: isDarkMode ? colors.border : '#D0D5DD',
+                },
+              ]}
+            >
+              <TextInput
+                accessibilityLabel="Search currencies"
+                autoCorrect={false}
+                inputAccessoryViewID={SEARCH_INPUT_ACCESSORY_ID}
+                onChangeText={setSearch}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                onSubmitEditing={Keyboard.dismiss}
+                placeholder="Search by currency or country"
+                placeholderTextColor={colors.subtext}
+                returnKeyType="search"
+                style={[styles.searchInput, { color: colors.inputText }]}
+                value={search}
+              />
+              {isSearchFocused && search !== '' ? (
+                <Pressable
+                  accessibilityLabel="Clear currency search"
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() => setSearch('')}
+                  style={styles.clearSearchButton}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={20}
+                    color={colors.clearIcon}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
           {trendsQuery.isError ? (
             <Pressable
               accessibilityRole="button"
@@ -163,11 +224,14 @@ export function CurrencyRateList({
           ) : null}
           <FlatList
             contentContainerStyle={styles.listContent}
-            data={currencies}
+            data={filteredCurrencies}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={(item) => item.code}
             ListEmptyComponent={
               <Text style={[styles.emptyText, { color: colors.subtext }]}>
-                No currencies are available for this base currency.
+                {search.trim()
+                  ? 'No currencies match your search.'
+                  : 'No currencies are available for this base currency.'}
               </Text>
             }
             renderItem={({ item }) => {
@@ -184,6 +248,8 @@ export function CurrencyRateList({
               );
             }}
             showsVerticalScrollIndicator={false}
+            onScrollBeginDrag={Keyboard.dismiss}
+            style={styles.rateList}
           />
         </>
       ) : (
@@ -210,6 +276,31 @@ export function CurrencyRateList({
         title="Base currency"
         visible={pickerVisible}
       />
+      {Platform.OS === 'ios' ? (
+        <InputAccessoryView
+          backgroundColor="transparent"
+          nativeID={SEARCH_INPUT_ACCESSORY_ID}
+        >
+          <View style={styles.keyboardAccessory}>
+            <Pressable
+              accessibilityLabel="Done"
+              accessibilityRole="button"
+              onPress={Keyboard.dismiss}
+              style={[
+                styles.keyboardDoneButton,
+                {
+                  backgroundColor: colors.softBtnBg,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.keyboardDoneText, { color: colors.accent }]}>
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        </InputAccessoryView>
+      ) : null}
     </View>
   );
 }
@@ -382,6 +473,58 @@ const styles = StyleSheet.create({
     color: '#667085',
     fontSize: 12,
   },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 28,
+    paddingHorizontal: 14,
+    paddingVertical: 0,
+    fontSize: 15,
+    lineHeight: 20,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+  },
+  searchInputContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  clearSearchButton: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+  },
+  keyboardAccessory: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    backgroundColor: 'transparent',
+  },
+  keyboardDoneButton: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+  },
+  keyboardDoneText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
   trendNotice: {
     alignSelf: 'flex-start',
     marginTop: 8,
@@ -393,8 +536,12 @@ const styles = StyleSheet.create({
   },
   listContent: {
     gap: 8,
-    paddingTop: 12,
+    paddingTop: 8,
     paddingBottom: 24,
+  },
+  rateList: {
+    flex: 1,
+    marginTop: 12,
   },
   rateRow: {
     minHeight: 64,

@@ -1,4 +1,9 @@
-import { convert, getDecimalPlaces } from '../src/utils/convert';
+import {
+  convert,
+  formatAmountInput,
+  getDecimalPlaces,
+  normalizeAmountInput,
+} from '../src/utils/convert';
 
 describe('convert', () => {
   it('converts between currencies using USD-relative rates', () => {
@@ -27,5 +32,21 @@ describe('convert', () => {
   it('rejects invalid rates', () => {
     expect(() => convert(10, 0, 0.92, 'EUR')).toThrow(RangeError);
     expect(() => convert(10, 1, -1, 'EUR')).toThrow(RangeError);
+  });
+});
+
+describe('amount input formatting', () => {
+  it('removes redundant leading zeros while preserving decimal input', () => {
+    expect(normalizeAmountInput('00012')).toBe('12');
+    expect(normalizeAmountInput('000.50')).toBe('0.50');
+    expect(normalizeAmountInput('.5')).toBe('0.5');
+    expect(normalizeAmountInput('0.')).toBe('0.');
+  });
+
+  it('formats valid amounts to two decimal places', () => {
+    expect(formatAmountInput('12')).toBe('12.00');
+    expect(formatAmountInput('000.5')).toBe('0.50');
+    expect(formatAmountInput('1.005')).toBe('1.01');
+    expect(formatAmountInput('invalid')).toBe('invalid');
   });
 });

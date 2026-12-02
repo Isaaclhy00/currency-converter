@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
+  BackHandler,
   Pressable,
   SectionList,
   StyleSheet,
@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { CurrencyOption } from '../constants/currencies';
 import { CurrencySection } from '../utils/currencyOptions';
 import { Ionicons } from '@expo/vector-icons';
@@ -44,12 +45,34 @@ export function CurrencyPickerDropdown({
 }: CurrencyPickerDropdownProps) {
   const { isDarkMode, colors } = useTheme();
   const [search, setSearch] = useState('');
+  const [overlayOrigin, setOverlayOrigin] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const overlayRef = useRef<ViewInstance>(null);
   useEffect(() => {
     if (visible) {
       setSearch('');
+    } else {
+      setOverlayOrigin(null);
     }
   }, [visible]);
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        onClose();
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [onClose, visible]);
 
   // const filteredSections = useMemo(() => {
   //   const query = search.trim().toLocaleLowerCase();
@@ -148,26 +171,40 @@ export function CurrencyPickerDropdown({
     ? belowTop
     : Math.max(8, (anchor?.y ?? 8) - maxHeight - 6);
 
+  if (!visible) {
+    return null;
+  }
+
   return (
-    <Modal
-      animationType="fade"
-      onRequestClose={onClose}
-      statusBarTranslucent
-      transparent
-      visible={visible}
+    <View
+      ref={overlayRef}
+      onLayout={() => {
+        overlayRef.current?.measureInWindow((x, y) => {
+          setOverlayOrigin((previous) =>
+            previous?.x === x && previous.y === y ? previous : { x, y },
+          );
+        });
+      }}
+      pointerEvents="box-none"
+      style={styles.overlay}
     >
-      <View pointerEvents="box-none" style={styles.overlay}>
         <Pressable
           accessibilityLabel="Dismiss currency picker"
           onPress={onClose}
           style={styles.backdrop}
         />
-        {anchor ? (
+        {anchor && overlayOrigin ? (
           <View
-            accessibilityViewIsModal
             style={[
               styles.popover,
-              { top, left, width: dropdownWidth, height: maxHeight,backgroundColor: colors.cardBg, borderColor: colors.border, },
+              {
+                top: top - overlayOrigin.y,
+                left: left - overlayOrigin.x,
+                width: dropdownWidth,
+                height: maxHeight,
+                backgroundColor: colors.cardBg,
+                borderColor: colors.border,
+              },
             ]}
           >
             <View style={styles.header}>
@@ -239,14 +276,19 @@ export function CurrencyPickerDropdown({
             )}
           </View>
         ) : null}
-      </View>
-    </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 1000,
+    elevation: 1000,
   },
   backdrop: {
     position: 'absolute',

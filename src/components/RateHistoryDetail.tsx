@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   PanResponder,
   Pressable,
   SafeAreaView,
@@ -19,16 +19,9 @@ import Svg, {
 } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import type { HistoryRange, RateHistoryPoint } from '../api/history';
 import { useTheme } from '../context/ThemeContext';
-import { useRateHistory } from '../hooks/useRateHistory';
 import { TrexChompLoader } from '../../assets/loading/loading_animation';
-
-export interface RateHistoryPoint {
-  date: string;
-  rate: number;
-}
-
-export type HistoryRange = '1W' | '1M' | '3M' | '6M' | '1Y' | '5Y';
 
 const RANGES: HistoryRange[] = ['1W', '1M', '3M', '6M', '1Y', '5Y'];
 
@@ -39,7 +32,7 @@ interface RateHistoryDetailProps {
   data: RateHistoryPoint[];
   selectedRange: HistoryRange;
   onSelectRange: (range: HistoryRange) => void;
-  isLoading?: boolean;
+  isLoading: boolean;
   onBack: () => void;
 }
 
@@ -47,10 +40,10 @@ export function RateHistoryDetail({
   fromCurrency,
   toCurrency,
   currentRate,
-  data: initialData,
+  data,
   selectedRange,
   onSelectRange,
-  isLoading: parentLoading,
+  isLoading,
   onBack,
 }: RateHistoryDetailProps) {
   const { isDarkMode, colors } = useTheme();
@@ -58,18 +51,8 @@ export function RateHistoryDetail({
 
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const lastHapticIndex = useRef<number | null>(null);
+  const dismissTranslateX = useRef(new Animated.Value(0)).current;
 
-  // Fetch & cache history for the active pair and selected range
-  const {
-    data: historySnapshot,
-    isLoading: queryLoading,
-    isFetching,
-    isError,
-    error,
-  } = useRateHistory(fromCurrency, toCurrency, true, selectedRange);
-  // Use the fetched snapshot points for the selected range, falling back to initialData
-  const data = historySnapshot?.points ?? initialData ?? [];
-  const isLoading = parentLoading || (queryLoading && data.length === 0) || isFetching;
   // Clear scrub crosshair when currency pair or date range changes
   useEffect(() => {
     setActiveIndex(null);
@@ -166,6 +149,47 @@ export function RateHistoryDetail({
     [chartMetrics, chartWidth],
   );
 
+  const dismissPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+          dx > 8 && dx > Math.abs(dy),
+        onPanResponderMove: (_, { dx }) => {
+          dismissTranslateX.setValue(Math.max(0, dx));
+        },
+        onPanResponderRelease: (_, { dx }) => {
+          if (dx >= windowWidth * 0.35) {
+            Animated.timing(dismissTranslateX, {
+              toValue: windowWidth,
+              duration: 180,
+              useNativeDriver: true,
+            }).start(({ finished }) => {
+              if (finished) {
+                onBack();
+              }
+            });
+            return;
+          }
+
+          Animated.spring(dismissTranslateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 120,
+            friction: 18,
+          }).start();
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(dismissTranslateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 120,
+            friction: 18,
+          }).start();
+        },
+      }),
+    [dismissTranslateX, onBack, windowWidth],
+  );
+
   const inspectedPoint =
     activeIndex !== null && chartMetrics?.coords[activeIndex]
       ? chartMetrics.coords[activeIndex]
@@ -186,7 +210,13 @@ export function RateHistoryDetail({
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.cardBg }]}>
+    <Animated.View
+      style={[
+        styles.screenContainer,
+        { transform: [{ translateX: dismissTranslateX }] },
+      ]}
+    >
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.cardBg }]}>
       <View style={styles.header}>
         <Pressable
           accessibilityLabel="Go back"
@@ -242,7 +272,6 @@ export function RateHistoryDetail({
       >
         {isLoading ? (
           <View style={[styles.loadingBox, { height: chartHeight }]}>
-            {/* <ActivityIndicator size="small" color={colors.accent} /> */}
             <TrexChompLoader width={180} theme={isDarkMode ? 'dark' : 'light'} />
           </View>
         ) : !chartMetrics || chartMetrics.coords.length === 0 ? (
@@ -436,13 +465,25 @@ export function RateHistoryDetail({
       <Text style={[styles.hintText, { color: colors.subtext }]}>
         Touch and drag across the chart to inspect exact historical rates
       </Text>
-    </SafeAreaView>
+        <View
+          {...dismissPanResponder.panHandlers}
+          style={styles.dismissGestureArea}
+        />
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  screenContainer: {
+    flex: 1,
+  },
   safeArea: {
     flex: 1,
+  },
+  dismissGestureArea: {
+    flex: 1,
+    minHeight: 40,
   },
   header: {
     flexDirection: 'row',

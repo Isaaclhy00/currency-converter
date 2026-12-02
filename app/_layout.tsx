@@ -68,7 +68,17 @@ export default function RootLayout() {
                 headerShown: false,
                 gestureEnabled: false,
               }}
-            />
+            >
+              <Stack.Screen
+                name="rate-history-detail"
+                options={{
+                  presentation: 'transparentModal',
+                  animation: 'slide_from_bottom',
+                  contentStyle: { backgroundColor: 'transparent' },
+                  gestureEnabled: false,
+                }}
+              />
+            </Stack>
           )
           ) : (
             <View style={styles.centered}>

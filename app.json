@@ -3,7 +3,7 @@
     "name": "T-REX Currency Converter",
     "slug": "t-rex-currency-converter",
     "scheme": "t-rex-currency-converter",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/t-rex-app-icon.png",
     "userInterfaceStyle": "automatic",

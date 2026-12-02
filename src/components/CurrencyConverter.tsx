@@ -1,7 +1,9 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState, useEffect } from 'react';
 import {
+  InputAccessoryView,
   Keyboard,
   Pressable,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -20,10 +22,17 @@ import { RateHistoryChart } from './RateHistoryChart';
 import { TrexChompLoader } from '../../assets/loading/loading_animation';
 import { useRates } from '../hooks/useRates';
 import { getCurrencySections } from '../utils/currencyOptions';
-import { convert, getDecimalPlaces } from '../utils/convert';
+import {
+  convert,
+  formatAmountInput,
+  getDecimalPlaces,
+  normalizeAmountInput,
+} from '../utils/convert';
 import { useTheme } from '../context/ThemeContext';
 import * as Haptics from 'expo-haptics';
 
+
+const AMOUNT_INPUT_ACCESSORY_ID = 'currency-converter-amount-accessory';
 
 export interface CurrencyConverterHandle {
   resetUIState: () => void;
@@ -40,7 +49,7 @@ export const CurrencyConverter = forwardRef<
   CurrencyConverterProps
 >(function CurrencyConverter({ ratesQuery, defaultFromCurrency, defaultToCurrency }, ref) {
   const { isDarkMode, colors } = useTheme();
-  const [amount, setAmount] = useState('1');
+  const [amount, setAmount] = useState('1.00');
   const [fromCurrency, setFromCurrency] = useState(defaultFromCurrency || 'USD');
   const [toCurrency, setToCurrency] = useState(defaultToCurrency || 'EUR');
   const [isAmountFocused, setIsAmountFocused] = useState(false);
@@ -111,13 +120,18 @@ export const CurrencyConverter = forwardRef<
                     accessibilityLabel="Amount to convert"
                     blurOnSubmit
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID={AMOUNT_INPUT_ACCESSORY_ID}
                     onBlur={() => {
                       setIsAmountFocused(false);
                       setAmount((currentAmount) =>
-                        currentAmount.trim() === '' ? '1' : currentAmount,
+                        currentAmount.trim() === ''
+                          ? '1.00'
+                          : formatAmountInput(currentAmount),
                       );
                     }}
-                    onChangeText={setAmount}
+                    onChangeText={(value) =>
+                      setAmount(normalizeAmountInput(value))
+                    }
                     onFocus={() => setIsAmountFocused(true)}
                     onSubmitEditing={Keyboard.dismiss}
                     placeholder="Amount"
@@ -178,6 +192,9 @@ export const CurrencyConverter = forwardRef<
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   Keyboard.dismiss();
+                  if (result !== null) {
+                    setAmount(result.toFixed(2));
+                  }
                   setFromCurrency(toCurrency);
                   setToCurrency(fromCurrency);
                 }}
@@ -302,6 +319,31 @@ export const CurrencyConverter = forwardRef<
         title={pickerTarget === 'from' ? 'Convert from' : 'Convert to'}
         visible={pickerTarget !== null}
       />
+      {Platform.OS === 'ios' ? (
+        <InputAccessoryView
+          backgroundColor="transparent"
+          nativeID={AMOUNT_INPUT_ACCESSORY_ID}
+        >
+          <View style={styles.keyboardAccessory}>
+            <Pressable
+              accessibilityLabel="Done"
+              accessibilityRole="button"
+              onPress={Keyboard.dismiss}
+              style={[
+                styles.keyboardDoneButton,
+                {
+                  backgroundColor: colors.softBtnBg,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.keyboardDoneText, { color: colors.accent }]}>
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        </InputAccessoryView>
+      ) : null}
     </>
   );
 });
@@ -418,6 +460,25 @@ const styles = StyleSheet.create({
     marginLeft: 6,
     borderRadius: 10,
     backgroundColor: '#FFFFFF',
+  },
+  keyboardAccessory: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    backgroundColor: 'transparent',
+  },
+  keyboardDoneButton: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+  },
+  keyboardDoneText: {
+    fontSize: 16,
+    fontWeight: '600',
   },
   currencyInput: {
     flex: 1,

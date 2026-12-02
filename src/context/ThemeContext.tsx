@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const THEME_STORAGE_KEY = '@app_theme_mode';
@@ -58,36 +65,40 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  isDarkMode: true,
+  isDarkMode: false,
   setIsDarkMode: () => {},
-  colors: darkColors,
+  colors: lightColors,
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode, setIsDarkModeState] = useState(false);
+  const hasUserSetTheme = useRef(false);
   const colors = isDarkMode ? darkColors : lightColors;
 
-  // 1. Load saved theme on mount
+  const setIsDarkMode = useCallback((value: boolean) => {
+    hasUserSetTheme.current = true;
+    setIsDarkModeState(value);
+    AsyncStorage.setItem(THEME_STORAGE_KEY, value ? 'dark' : 'light').catch(
+      (error: unknown) => console.warn('Failed to save theme:', error),
+    );
+  }, []);
+
   useEffect(() => {
     AsyncStorage.getItem(THEME_STORAGE_KEY)
       .then((savedTheme) => {
-        if (savedTheme !== null) {
-          setIsDarkMode(savedTheme === 'dark');
+        if (savedTheme === null || hasUserSetTheme.current) {
+          return;
         }
-      })
-      .catch((err) => console.warn('Failed to load theme:', err));
-  }, []);
 
-  // 2. Save theme whenever it changes
-  const toggleTheme = () => {
-    setIsDarkMode((prev) => {
-      const next = !prev;
-      AsyncStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light').catch(
-        (err) => console.warn('Failed to save theme:', err),
-      );
-      return next;
-    });
-  };
+        if (savedTheme !== 'dark' && savedTheme !== 'light') {
+          console.warn('Saved theme preference is invalid:', savedTheme);
+          return;
+        }
+
+        setIsDarkModeState(savedTheme === 'dark');
+      })
+      .catch((error: unknown) => console.warn('Failed to load theme:', error));
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ isDarkMode, setIsDarkMode, colors }}>

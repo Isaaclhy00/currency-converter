@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -10,8 +10,9 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ViewInstance } from 'react-native';
-import { CurrencyOption } from '../src/constants/currencies';
+import { CURRENCY_OPTIONS, CurrencyOption } from '../src/constants/currencies';
 import {
   CurrencyPickerDropdown,
   PickerAnchor,
@@ -29,9 +30,58 @@ import {
   CurrencyConverter,
   CurrencyConverterHandle,
 } from '../src/components/CurrencyConverter';
-import { RateHistoryDetailScreen } from '../src/components/RateHistoryDetailScreen';
 import { SettingsScreen } from '../src/components/Settings';
 import { useTheme } from '../src/context/ThemeContext';
+
+const CURRENCY_PREFERENCES_STORAGE_KEY = '@currency_preferences';
+
+interface CurrencyPreferences {
+  defaultBaseCurrency: string;
+  defaultToCurrency: string;
+}
+
+function isSupportedCurrency(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    CURRENCY_OPTIONS.some((currency) => currency.code === value)
+  );
+}
+
+function parseCurrencyPreferences(serialized: string): CurrencyPreferences {
+  let value: unknown;
+  try {
+    value = JSON.parse(serialized);
+  } catch (error) {
+    throw new Error('Saved currency preferences contain invalid JSON', {
+      cause: error,
+    });
+  }
+
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('defaultBaseCurrency' in value) ||
+    !('defaultToCurrency' in value) ||
+    !isSupportedCurrency(value.defaultBaseCurrency) ||
+    !isSupportedCurrency(value.defaultToCurrency)
+  ) {
+    throw new Error('Saved currency preferences contain invalid values');
+  }
+
+  return {
+    defaultBaseCurrency: value.defaultBaseCurrency,
+    defaultToCurrency: value.defaultToCurrency,
+  };
+}
+
+function saveCurrencyPreferences(preferences: CurrencyPreferences): void {
+  AsyncStorage.setItem(
+    CURRENCY_PREFERENCES_STORAGE_KEY,
+    JSON.stringify(preferences),
+  ).catch((error: unknown) =>
+    console.warn('Failed to save currency preferences:', error),
+  );
+}
 
 export default function ConverterScreen() {
   const [defaultBaseCurrency, setDefaultBaseCurrency] = useState('USD');
@@ -44,6 +94,7 @@ export default function ConverterScreen() {
   const [isAmountFocused, setIsAmountFocused] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<'from' | 'to' | null>(null);
   const [pickerAnchor, setPickerAnchor] = useState<PickerAnchor | null>(null);
+  const hasUpdatedCurrencyPreferences = useRef(false);
   const ratesQuery = useRates();
   const currencySections = useMemo(
     () => getCurrencySections(ratesQuery.data?.rates ?? {}),
@@ -52,6 +103,35 @@ export default function ConverterScreen() {
   const [navHeight, setNavHeight] = useState(60);
   const converterRef = useRef<CurrencyConverterHandle>(null);
   const { isDarkMode, setIsDarkMode } = useTheme();
+  useEffect(() => {
+    let active = true;
+
+    AsyncStorage.getItem(CURRENCY_PREFERENCES_STORAGE_KEY)
+      .then((serialized) => {
+        if (
+          !active ||
+          serialized === null ||
+          hasUpdatedCurrencyPreferences.current
+        ) {
+          return;
+        }
+
+        const preferences = parseCurrencyPreferences(serialized);
+        setDefaultBaseCurrency(preferences.defaultBaseCurrency);
+        setChartBaseCurrency(preferences.defaultBaseCurrency);
+        setDefaultToCurrency(preferences.defaultToCurrency);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          console.warn('Failed to load currency preferences:', error);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const numericAmount = amount.trim() === '' ? Number.NaN : Number(amount);
   const fromRate = ratesQuery.data?.rates[fromCurrency];
   const toRate = ratesQuery.data?.rates[toCurrency];
@@ -66,7 +146,7 @@ export default function ConverterScreen() {
       styles.safeArea,
       { backgroundColor: isDarkMode ? '#000000' : '#f5f7fb' },
     ]}>
-       <View style={[styles.container, { paddingBottom: navHeight - 0 }]}>
+       <View style={[styles.container, { paddingBottom: navHeight + 12 }]}>
           <View style={styles.headerRow}>
             <TrexAnimatedLogo size={36} />
             <Text style={styles.eyebrow}>T-REX</Text>
@@ -94,11 +174,23 @@ export default function ConverterScreen() {
           <SettingsScreen
             defaultBaseCurrency={defaultBaseCurrency}
             onDefaultBaseCurrencyChange={(code) => {
+              hasUpdatedCurrencyPreferences.current = true;
               setDefaultBaseCurrency(code);
               setChartBaseCurrency(code);
+              saveCurrencyPreferences({
+                defaultBaseCurrency: code,
+                defaultToCurrency,
+              });
             }}
             defaultToCurrency={defaultToCurrency}
-            onDefaultToCurrencyChange={setDefaultToCurrency}
+            onDefaultToCurrencyChange={(code) => {
+              hasUpdatedCurrencyPreferences.current = true;
+              setDefaultToCurrency(code);
+              saveCurrencyPreferences({
+                defaultBaseCurrency,
+                defaultToCurrency: code,
+              });
+            }}
           />
         ) : (<View />)}
       </View>
