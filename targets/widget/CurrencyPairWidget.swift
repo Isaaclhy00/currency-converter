@@ -103,9 +103,14 @@ private struct CurrencyPairWidgetView: View {
 
     private var smallView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(from) / \(to)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 4) {
+                Text("\(from) / \(to)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                ScanShortcutButton()
+            }
             Text(rate.map(formatRate) ?? "—")
                 .font(.system(size: 25, weight: .bold, design: .rounded))
                 .minimumScaleFactor(0.7)
@@ -121,9 +126,14 @@ private struct CurrencyPairWidgetView: View {
     private var mediumView: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("\(from) / \(to)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .center, spacing: 4) {
+                    Text("\(from) / \(to)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    ScanShortcutButton()
+                }
                 Text(rate.map(formatRate) ?? "—")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.65)

@@ -76,6 +76,7 @@ private struct WatchlistWidgetView: View {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.secondary)
                     .tracking(0.8)
+                ScanShortcutButton()
             }
             ForEach(targets) { target in
                 watchlistRow(target)

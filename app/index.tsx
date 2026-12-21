@@ -33,6 +33,7 @@ import {
 } from '../src/components/CurrencyConverter';
 import { SettingsScreen } from '../src/components/Settings';
 import { WidgetsScreen } from '../src/components/WidgetsScreen';
+import { LiveScanScreen } from '../src/components/LiveScanScreen';
 import { useTheme } from '../src/context/ThemeContext';
 import { syncWidgetPreferences } from '../src/utils/widgetSync';
 
@@ -106,7 +107,11 @@ export default function ConverterScreen() {
   const routeParams = useLocalSearchParams<{
     widgetFrom?: string | string[];
     widgetTo?: string | string[];
+    openTab?: string | string[];
+    at?: string | string[];
   }>();
+  // Bumped each time a widget opens the Scan tab, so it resets to the default currencies.
+  const [scanLaunchKey, setScanLaunchKey] = useState<string | null>(null);
   const ratesQuery = useRates();
   const currencySections = useMemo(
     () => getCurrencySections(ratesQuery.data?.rates ?? {}),
@@ -169,6 +174,18 @@ export default function ConverterScreen() {
     setActiveMode('convert');
   }, [routeParams.widgetFrom, routeParams.widgetTo]);
 
+  useEffect(() => {
+    const firstParam = (value: string | string[] | undefined) =>
+      Array.isArray(value) ? value[0] : value;
+    if (firstParam(routeParams.openTab) !== 'scan') {
+      return;
+    }
+
+    Keyboard.dismiss();
+    setScanLaunchKey(firstParam(routeParams.at) ?? String(Date.now()));
+    setActiveMode('scan');
+  }, [routeParams.openTab, routeParams.at]);
+
   const numericAmount = amount.trim() === '' ? Number.NaN : Number(amount);
   const fromRate = ratesQuery.data?.rates[fromCurrency];
   const toRate = ratesQuery.data?.rates[toCurrency];
@@ -195,6 +212,12 @@ export default function ConverterScreen() {
             ratesQuery={ratesQuery} 
             defaultFromCurrency={linkedCurrencyPair?.from ?? defaultBaseCurrency}
             defaultToCurrency={linkedCurrencyPair?.to ?? defaultToCurrency}
+          />
+        ) : activeMode === 'scan' ? (
+          <LiveScanScreen
+            defaultFromCurrency={defaultBaseCurrency}
+            defaultToCurrency={defaultToCurrency}
+            useDefaultsKey={scanLaunchKey}
           />
         ) : activeMode === 'charts' ? (
           <CurrencyRateList
@@ -239,6 +262,9 @@ export default function ConverterScreen() {
         
         onChange={(mode) => {
           Keyboard.dismiss();
+          if (mode !== 'scan') {
+            setScanLaunchKey(null);
+          }
           setActiveMode(mode);
           setIsAmountFocused(false);
           setPickerTarget(null);
