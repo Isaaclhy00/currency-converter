@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import * as Haptics from 'expo-haptics';
 
-export type AppMode = 'convert' | 'charts' | 'details' | 'settings';
+export type AppMode = 'convert' | 'charts' | 'details' | 'widgets' | 'settings';
 
 interface ModeSwitcherProps {
   mode: AppMode;
@@ -19,6 +19,7 @@ const TABS: Array<{
 }> = [
   { key: 'convert', icon: 'swap-horizontal-outline', label: 'Convert' },
   { key: 'charts', icon: 'bar-chart-outline', label: 'Charts' },
+  { key: 'widgets', icon: 'phone-portrait-outline', label: 'Widgets' },
   { key: 'settings', icon: 'settings-outline', label: 'Settings' },
 ];
 

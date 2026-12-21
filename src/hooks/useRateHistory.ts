@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { fetchRateHistory, HistoryRange, RateHistoryPoint } from '../api/history';
+import { syncWidgetHistory } from '../utils/widgetSync';
 
 const CACHE_KEY_PREFIX = 'currency-converter.rate-history.v1';
 const HISTORY_STALE_TIME = 24 * 60 * 60 * 1000;
@@ -102,6 +103,7 @@ async function getRateHistory(
     points = await fetchRateHistory(base, quote, range);
   } catch (error) {
     if (cachedHistory) {
+      syncWidgetHistory(base, quote, range, cachedHistory.points);
       return cachedHistory;
     }
     throw error;
@@ -109,6 +111,7 @@ async function getRateHistory(
 
   const fetchedAt = Date.now();
   await saveHistory(base, quote, { points, fetchedAt }, range);
+  syncWidgetHistory(base, quote, range, points);
   return { points, fetchedAt, source: 'network' };
 }
 

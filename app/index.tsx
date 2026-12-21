@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
   Keyboard,
@@ -31,7 +32,9 @@ import {
   CurrencyConverterHandle,
 } from '../src/components/CurrencyConverter';
 import { SettingsScreen } from '../src/components/Settings';
+import { WidgetsScreen } from '../src/components/WidgetsScreen';
 import { useTheme } from '../src/context/ThemeContext';
+import { syncWidgetPreferences } from '../src/utils/widgetSync';
 
 const CURRENCY_PREFERENCES_STORAGE_KEY = '@currency_preferences';
 
@@ -95,6 +98,15 @@ export default function ConverterScreen() {
   const [pickerTarget, setPickerTarget] = useState<'from' | 'to' | null>(null);
   const [pickerAnchor, setPickerAnchor] = useState<PickerAnchor | null>(null);
   const hasUpdatedCurrencyPreferences = useRef(false);
+  const [currencyPreferencesReady, setCurrencyPreferencesReady] = useState(false);
+  const [linkedCurrencyPair, setLinkedCurrencyPair] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
+  const routeParams = useLocalSearchParams<{
+    widgetFrom?: string | string[];
+    widgetTo?: string | string[];
+  }>();
   const ratesQuery = useRates();
   const currencySections = useMemo(
     () => getCurrencySections(ratesQuery.data?.rates ?? {}),
@@ -125,12 +137,37 @@ export default function ConverterScreen() {
         if (active) {
           console.warn('Failed to load currency preferences:', error);
         }
+      })
+      .finally(() => {
+        if (active) {
+          setCurrencyPreferencesReady(true);
+        }
       });
 
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (currencyPreferencesReady) {
+      syncWidgetPreferences(defaultBaseCurrency, defaultToCurrency);
+    }
+  }, [currencyPreferencesReady, defaultBaseCurrency, defaultToCurrency]);
+
+  useEffect(() => {
+    const firstParam = (value: string | string[] | undefined) =>
+      Array.isArray(value) ? value[0] : value;
+    const from = firstParam(routeParams.widgetFrom)?.toUpperCase();
+    const to = firstParam(routeParams.widgetTo)?.toUpperCase();
+
+    if (!from || !to || !isSupportedCurrency(from) || !isSupportedCurrency(to)) {
+      return;
+    }
+
+    setLinkedCurrencyPair({ from, to });
+    setActiveMode('convert');
+  }, [routeParams.widgetFrom, routeParams.widgetTo]);
 
   const numericAmount = amount.trim() === '' ? Number.NaN : Number(amount);
   const fromRate = ratesQuery.data?.rates[fromCurrency];
@@ -156,8 +193,8 @@ export default function ConverterScreen() {
           <CurrencyConverter 
             ref={converterRef} 
             ratesQuery={ratesQuery} 
-            defaultFromCurrency={defaultBaseCurrency}
-            defaultToCurrency={defaultToCurrency}
+            defaultFromCurrency={linkedCurrencyPair?.from ?? defaultBaseCurrency}
+            defaultToCurrency={linkedCurrencyPair?.to ?? defaultToCurrency}
           />
         ) : activeMode === 'charts' ? (
           <CurrencyRateList
@@ -170,6 +207,8 @@ export default function ConverterScreen() {
               ratesQuery.refetch();
             }}
           />
+        ) : activeMode === 'widgets' ? (
+          <WidgetsScreen />
         ) : activeMode === 'settings' ? (
           <SettingsScreen
             defaultBaseCurrency={defaultBaseCurrency}

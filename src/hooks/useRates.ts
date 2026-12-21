@@ -5,6 +5,7 @@ import {
   fetchExchangeRates,
   normalizeFallbackResponse,
 } from '../api/rates';
+import { syncWidgetRates } from '../utils/widgetSync';
 
 const CACHE_KEY = 'currency-converter.exchange-rates.v1';
 
@@ -62,6 +63,7 @@ async function getRates(): Promise<RatesSnapshot> {
     data = await fetchExchangeRates();
   } catch (error) {
     if (cachedRates) {
+      syncWidgetRates(cachedRates, cachedRates.fetchedAt);
       return cachedRates;
     }
     throw error;
@@ -69,6 +71,7 @@ async function getRates(): Promise<RatesSnapshot> {
 
   const fetchedAt = Date.now();
   await saveRates(data, fetchedAt);
+  syncWidgetRates(data, fetchedAt);
   return { ...data, fetchedAt, source: 'network' };
 }
 

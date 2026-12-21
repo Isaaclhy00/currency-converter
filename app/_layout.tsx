@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { loadCachedRates, ratesQueryKey } from '../src/hooks/useRates';
 import { ThemeProvider } from '../src/context/ThemeContext';
+import { syncWidgetRates } from '../src/utils/widgetSync';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,6 +29,7 @@ export default function RootLayout() {
           queryClient.setQueryData(ratesQueryKey, cachedRates, {
             updatedAt: cachedRates.fetchedAt,
           });
+          syncWidgetRates(cachedRates, cachedRates.fetchedAt);
         }
       })
       .catch((error: unknown) => {
